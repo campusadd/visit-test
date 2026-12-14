@@ -873,13 +873,20 @@ async function pick(d,time){
   checkStaff(PICK);
 }
 // 前回の担当が、選んだ時間に埋まっている・不在なら、「相談したいこと」の上に目立つように知らせる（予約するときにも、もう一度確かめる）
+function showStaffWarn(busy,last){
+  const why = busy==="不在" ? `前回の担当（${last}）は、この時間は不在です。` : `前回の担当（${last}）は、この時間はほかの予約で埋まっています。`;
+  $("#sameBox").replaceChildren(el("div",{className:"staffwarn"},[el("b",{textContent:why}), el("span",{textContent:"このまま予約すると、ほかのスタッフが対応します。前回の担当と話したいときは、上の「日時を選び直す」から別の時間を選んでください。"})]));
+}
 async function checkStaff(p){
   if(p.kind!=="相談" || !ME.lastStaff) return;
+  // まず、ページを開いたときに受け取った一覧ですぐに出す（待たせない）
+  const known=(ME.staffBusy||{})[p.date+" "+p.time];
+  if(known) showStaffWarn(known, ME.lastStaff);
+  // 念のため最新の状態も聞く（ページを開いたあとに、ほかの学生が予約したとき用）
   try{
     const r=await API.post({action:"staff", ...who(), date:p.date, time:p.time});
-    if(PICK!==p || !r || !r.ok || !r.busy) return; // 時間を選び直していたら何もしない
-    const why = r.busy==="不在" ? `前回の担当（${r.last}）は、この時間は不在です。` : `前回の担当（${r.last}）は、この時間はほかの予約で埋まっています。`;
-    $("#sameBox").replaceChildren(el("div",{className:"staffwarn"},[el("b",{textContent:why}), el("span",{textContent:"このまま予約すると、ほかのスタッフが対応します。前回の担当と話したいときは、上の「日時を選び直す」から別の時間を選んでください。"})]));
+    if(PICK!==p || !r || !r.ok) return; // 時間を選び直していたら何もしない
+    if(r.busy) showStaffWarn(r.busy, r.last);
   }catch(e){ /* 聞けなくても、予約するときに確かめる */ }
 }
 function setBad(id,msg){ const b=$("#"+id); if(!b) return; const e=b.querySelector(".qe"); e.textContent=msg; e.hidden=!msg; b.classList.toggle("bad",!!msg); }
