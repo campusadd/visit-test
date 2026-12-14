@@ -155,6 +155,9 @@ button{font:inherit;color:inherit}
 
 .done{display:grid;gap:16px;padding:18px 0}
 .done .photo{aspect-ratio:21/9}
+.staffwarn{display:grid;gap:4px;background:var(--mark-soft);color:var(--mark-ink);border:1.5px solid #e2b33c;border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.7}
+.staffwarn b{font-size:14px}
+.staffwarn b::before{content:"⚠ "}
 .dline{background:var(--mark-soft);color:var(--mark-ink);border-radius:12px;padding:10px 14px;font-size:13px;font-weight:700;line-height:1.7}
 .dline a{color:inherit}
 .done h2{font-size:24px}
@@ -564,6 +567,7 @@ function demoApi(){
     get: q => q.action==="me" ? ok({ok:true,registered:!!user,name:user?user.name:"",reservations:rsv.filter(r=>r.active),history:user?[{date:"2026/10/19",time:"13:00",kind:"相談",topic1:"面接練習",topic2:"ES作成"},{date:"2026/10/12",time:"14:30",kind:"相談",topic1:"ES作成",topic2:"面接練習"},{date:"2026/10/05",time:"15:00",kind:"場所利用"}]:[],visits:user?3:0,lastStaff:user?"亀田":"",reflect:user&&!reflected?[{id:"demo",date:days[0].date,time:"13:00",topic1:"ES作成",topic2:"面接練習"}]:[]}) : ok({ok:true,days,times,deadline:"15:00",demo:true}),
     post: b => {
       if(b.action==="reflect"){ reflected=true; return ok({ok:true}); }
+      if(b.action==="staff") return ok({ok:true,last:user?"亀田":"",busy:""});
       if(b.action==="cancel"){ const r=rsv.find(x=>x.id===b.id); if(r){ r.active=false; const d=days.find(x=>x.date===r.date); if(r.kind==="相談") d.consult.find(s=>s.time===r.time).left++; else d.place.left++; } return ok({ok:true}); }
       const d=days.find(x=>x.date===b.date); if(!d) return ok({ok:false,error:"この日は予約を受け付けていません。"});
       if(rsv.some(r=>r.active && r.date===b.date)) return ok({ok:false,error:"この日はすでに予約があります。時間を変えたいときは、いまの予約をキャンセルしてから予約し直してください。"});
@@ -866,6 +870,17 @@ async function pick(d,time){
   $("#cErr").hidden=true; $("#agree").checked=false; $("#memo").value="";
   setBad("f-agree","");
   show("confirm");
+  checkStaff(PICK);
+}
+// 前回の担当が、選んだ時間に埋まっている・不在なら、「相談したいこと」の上に目立つように知らせる（予約するときにも、もう一度確かめる）
+async function checkStaff(p){
+  if(p.kind!=="相談" || !ME.lastStaff) return;
+  try{
+    const r=await API.post({action:"staff", ...who(), date:p.date, time:p.time});
+    if(PICK!==p || !r || !r.ok || !r.busy) return; // 時間を選び直していたら何もしない
+    const why = r.busy==="不在" ? `前回の担当（${r.last}）は、この時間は不在です。` : `前回の担当（${r.last}）は、この時間はほかの予約で埋まっています。`;
+    $("#sameBox").replaceChildren(el("div",{className:"staffwarn"},[el("b",{textContent:why}), el("span",{textContent:"このまま予約すると、ほかのスタッフが対応します。前回の担当と話したいときは、上の「日時を選び直す」から別の時間を選んでください。"})]));
+  }catch(e){ /* 聞けなくても、予約するときに確かめる */ }
 }
 function setBad(id,msg){ const b=$("#"+id); if(!b) return; const e=b.querySelector(".qe"); e.textContent=msg; e.hidden=!msg; b.classList.toggle("bad",!!msg); }
 function val(id){ const n=$("#"+id); return n ? n.value.trim() : ""; }
